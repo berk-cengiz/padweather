@@ -20,7 +20,7 @@ window.ADMIN_I18N = {
     },
     screens: {
       title: 'Screens', sub: 'Each screen has its own address and look', newScreen: 'New screen', newName: 'Name of the new screen (for example: Kitchen)',
-      rename: 'Rename', del: 'Delete screen', delConfirm: 'Delete the screen "{name}"?', address: 'Address',
+      rename: 'Rename', screen: 'Screen', name: 'Name', del: 'Delete screen', delConfirm: 'Delete the screen "{name}"?', address: 'Address',
       style: 'Forecast style', styleDesc: 'How the next four days are drawn', icons: 'Icons', iconsDesc: 'Style of the still icons',
       anim: 'Animated icons', animDesc: 'They move on the iPad itself. While on, the still icon style above is not used.',
       font: 'Font', contrast: 'Contrast', panel: 'Forecast panel', photo: 'Background photo', contrastDesc: 'Higher values make text easier to read but the photo less visible.',
@@ -101,7 +101,7 @@ window.ADMIN_I18N = {
     },
     screens: {
       title: 'Ekranlar', sub: 'Her ekranın kendi adresi ve görünümü var', newScreen: 'Yeni ekran', newName: 'Yeni ekranın adı (ör. Mutfak)',
-      rename: 'Yeniden adlandır', del: 'Ekranı sil', delConfirm: '"{name}" ekranı silinsin mi?', address: 'Adres',
+      rename: 'Yeniden adlandır', screen: 'Ekran', name: 'Ad', del: 'Ekranı sil', delConfirm: '"{name}" ekranı silinsin mi?', address: 'Adres',
       style: 'Tahmin biçimi', styleDesc: 'Sonraki dört günün nasıl çizileceği', icons: 'İkonlar', iconsDesc: 'Hareketsiz ikonların stili',
       anim: 'Hareketli ikonlar', animDesc: 'Hareket iPad\u2019in kendisinde çizilir. Açıkken yukarıdaki ikon stili kullanılmaz.',
       font: 'Yazı tipi', contrast: 'Koyuluk', panel: 'Tahmin paneli', photo: 'Arka plan fotoğrafı', contrastDesc: 'Yüksek değer yazıları daha okunaklı, fotoğrafı daha az belirgin yapar.',

@@ -159,10 +159,10 @@
     const tabs = Object.entries(sc.profiles).map(([k, v]) => [k, esc(v.label)]);
     const animOn = p.anim !== 'off';
     const url = screenUrl(id);
-    const left = `<div class="card"><div class="hd">${seg('profile', tabs, id)}<div class="r"><button class="btn sm ghost" data-act="newScreen">${icon('plus')}${t('screens.newScreen')}</button></div></div><div class="bd">
-      <div class="sec"><div class="row"><input type="text" data-p="label" value="${esc(p.label)}" style="flex:1" aria-label="${t('screens.rename')}">
-        ${id !== 'default' ? `<button class="btn sm danger" data-act="delScreen">${icon('trash')}${t('screens.del')}</button>` : ''}</div>
-        <div class="row" style="margin-top:8px"><span class="muted small">${t('screens.address')}</span><span class="url" style="padding:4px 9px">${esc(url)}</span><button class="btn sm ghost" data-copy="${esc(url)}">${icon('copy')}</button></div></div>
+    const left = `<div class="card"><div class="hd">${tabs.length > 1 ? seg('profile', tabs, id) : `<h2>${t('screens.screen')}</h2>`}<div class="r"><button class="btn sm ghost" data-act="newScreen">${icon('plus')}${t('screens.newScreen')}</button></div></div><div class="bd">
+      <div class="sec"><div class="kv" style="padding-top:0"><span>${t('screens.name')}</span><input type="text" data-p="label" value="${esc(p.label)}" style="width:100%"><span></span></div>
+        <div class="kv"><span>${t('screens.address')}</span><div class="row"><span class="url" style="padding:4px 9px">${esc(url)}</span><button class="btn sm ghost" data-copy="${esc(url)}">${icon('copy')}</button></div>
+          ${id !== 'default' ? `<button class="btn sm danger" data-act="delScreen">${icon('trash')}${t('screens.del')}</button>` : '<span></span>'}</div></div>
       <div class="sec"><h3>${t('screens.style')}</h3><p class="desc">${t('screens.styleDesc')}</p>${seg('chart', CHARTS.map(c => [c, t('screens.charts.' + c)]), p.chart)}</div>
       <div class="sec"><h3>${t('screens.anim')}</h3><p class="desc">${t('screens.animDesc')}</p>${seg('anim', ['off', 'meteocons', 'wi', 'line'].map(a => [a, t('screens.anims.' + a)]), p.anim)}</div>
       <div class="sec" style="${animOn ? 'opacity:.5' : ''}"><h3>${t('screens.icons')}</h3><p class="desc">${t('screens.iconsDesc')}</p>${seg('iconStyle', ['line', 'filled', 'duo', 'bold', 'wi'].map(a => [a, t('screens.iconStyles.' + a)]), p.iconStyle)}</div>
