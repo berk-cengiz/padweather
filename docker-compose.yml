@@ -1,0 +1,17 @@
+# PadWeather — docker compose up -d, then open http://<server-ip>:8080/admin
+services:
+  padweather:
+    image: ghcr.io/berk-cengiz/padweather:latest
+    # or build it yourself:  build: .
+    container_name: padweather
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data          # settings, cached weather, your photos
+    # Everything below is optional; the admin page sets all of it.
+    # environment:
+    #   - LANGUAGE=en         # en | tr (first start only)
+    #   - TZ=Europe/London    # otherwise taken from your location
+    #   - JPEG_QUALITY=85
+    shm_size: "256mb"         # Chromium is happier with a bigger /dev/shm

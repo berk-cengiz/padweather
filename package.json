@@ -1,0 +1,23 @@
+{
+  "name": "padweather",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Turn old iPads into a beautiful weather display. Renders server-side, works on iOS 5+.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "MOCK=1 DATA_DIR=./data PORT=8080 node server.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.49.1"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://github.com/berk-cengiz/padweather",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/berk-cengiz/padweather.git"
+  }
+}
