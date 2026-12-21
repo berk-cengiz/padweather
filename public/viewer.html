@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<!-- This page runs on old iPads (iOS 5 / iOS 9 Safari): ES3 JavaScript only, no modern CSS. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="{{TITLE}}">
+<title>{{TITLE}}</title>
+<style>
+html, body { margin: 0; padding: 0; background: #000; overflow: hidden; width: 100%; height: 100%; }
+img { position: absolute; left: 0; top: 0; border: 0; visibility: hidden; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* animated icon layer: exactly on top of the image, scaled with it */
+#ov { position: absolute; left: 0; top: 0; pointer-events: none; -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+#ov .ai { position: absolute; }
+/* note: a CSS filter (shadow) makes animated icons invisible on old iOS Safari, so the shadow is baked into the image instead */
+#ov .ai svg { display: block; width: 100%; height: 100%; }
+@-webkit-keyframes bob { 0% { -webkit-transform: translate(0, 0); } 50% { -webkit-transform: translate(0, -5px); } 100% { -webkit-transform: translate(0, 0); } }
+@keyframes bob { 0% { transform: translate(0, 0); } 50% { transform: translate(0, -5px); } 100% { transform: translate(0, 0); } }
+@-webkit-keyframes spin { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); } }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+#ov .bob { -webkit-animation: bob 5s ease-in-out infinite; animation: bob 5s ease-in-out infinite; }
+#ov .spin { -webkit-animation: spin 40s linear infinite; animation: spin 40s linear infinite; }
+#msg { position: absolute; left: 0; right: 0; top: 45%; text-align: center; color: #888; font: 20px Helvetica, Arial, sans-serif; }
+</style>
+</head>
+<body>
+<div id="msg">{{LOADING}}</div>
+<img id="a" alt=""><img id="b" alt=""><div id="ov"></div>
+<script>
+(function () {
+  var imgs = [document.getElementById('a'), document.getElementById('b')];
+  var msg = document.getElementById('msg');
+  var cur = 0, timer = null, started = new Date().getTime();
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  // ?screen=kitchen → the "kitchen" screen defined in the admin page (?ekran= also works)
+  var pm = /[?&](?:screen|ekran)=([a-z0-9-]+)/.exec(location.search);
+  var ov = document.getElementById('ov'), lastAnim = null, animW = 1024;
+  var a_ = document.getElementById('a'), b_ = document.getElementById('b');
+
+  // Diagnostics: report errors and the animated icon state to the server (readable in the admin page)
+  function report(obj) {
+    try {
+      var r = new XMLHttpRequest();
+      r.open('POST', '/api/log', true);
+      r.setRequestHeader('Content-Type', 'application/json');
+      obj.ua = navigator.userAgent;
+      r.send(JSON.stringify(obj));
+    } catch (e) {}
+  }
+  window.onerror = function (m, u, l) { report({ t: 'error', m: String(m), l: l }); };
+  var profile = pm ? pm[1] + '/' : '';
+
+  // ?l=landscape or ?l=portrait pins the layout; otherwise it follows the iPad's orientation
+  function layout() {
+    var m = /[?&]l=(landscape|portrait)/.exec(location.search);
+    if (m) return m[1];
+    return (window.innerWidth > window.innerHeight) ? 'landscape' : 'portrait';
+  }
+
+  function dims(l) { return l === 'landscape' ? [1024, 768] : [768, 1024]; }
+
+  // Fit the image into the window (keep aspect, centre). On an iPad this is exactly 1024x768.
+  function fit(img) {
+    var d = dims(img.getAttribute('data-l') || layout());
+    var W = window.innerWidth, H = window.innerHeight;
+    var s = Math.min(W / d[0], H / d[1]);
+    var w = Math.round(d[0] * s), h = Math.round(d[1] * s);
+    img.style.width = w + 'px'; img.style.height = h + 'px';
+    img.style.left = Math.round((W - w) / 2) + 'px'; img.style.top = Math.round((H - h) / 2) + 'px';
+  }
+
+  // Put the animated icon layer at the image's position and size
+  function placeOverlay(img) {
+    var d = dims(img.getAttribute('data-l') || layout());
+    var s = parseFloat(img.style.width) / d[0];
+    ov.style.left = img.style.left; ov.style.top = img.style.top;
+    ov.style.width = d[0] + 'px'; ov.style.height = d[1] + 'px';
+    ov.style.webkitTransform = 'scale(' + s + ')'; ov.style.transform = 'scale(' + s + ')';
+  }
+
+  // Get icon positions from the server; leave them alone if unchanged (so animations don't restart)
+  function loadAnim(l, img) {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/screen/' + profile + l + '.json?t=' + new Date().getTime(), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      var txt = x.status === 200 ? x.responseText : '';
+      if (txt !== lastAnim) {
+        lastAnim = txt;
+        var d = null, html = '', i, a;
+        try { d = JSON.parse(txt); } catch (e) { d = null; }
+        if (d && d.icons) {
+          for (i = 0; i < d.icons.length; i++) {
+            a = d.icons[i];
+            html += '<div class="ai ' + (a.cls || '') + '" style="left:' + a.x + 'px;top:' + a.y + 'px;width:' + a.w + 'px;height:' + a.h + 'px;' +
+              (a.cls ? '-webkit-animation-delay:-' + i + 's;animation-delay:-' + i + 's;' : '') + '">' + a.html + '</div>';
+          }
+        }
+        ov.innerHTML = html;
+        var svgs = ov.getElementsByTagName('svg'), info = {
+          t: 'anim', style: d && d.style, n: d && d.icons ? d.icons.length : 0, svgs: svgs.length,
+          smil: typeof window.SVGAnimateElement !== 'undefined', w: window.innerWidth, h: window.innerHeight
+        };
+        if (svgs[0]) {
+          try { var bb = svgs[0].getBBox(); info.bbox = [Math.round(bb.x), Math.round(bb.y), Math.round(bb.width), Math.round(bb.height)]; } catch (e) { info.bboxErr = String(e); }
+          info.svgClass = String(svgs[0]);
+          info.rect = [svgs[0].offsetWidth || svgs[0].getBoundingClientRect().width, svgs[0].getBoundingClientRect().height];
+        }
+        report(info);
+        // after 2 s: what is really on top of the icons, is the layer visible (diagnostics)
+        setTimeout(function () {
+          try {
+            var r = ov.getBoundingClientRect(), divs = ov.getElementsByTagName('div'), hits = [], k, b, el, cs;
+            for (k = 0; k < divs.length; k++) {
+              b = divs[k].getBoundingClientRect();
+              el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+              hits.push((el ? (el.tagName + '#' + (el.id || '') + '.' + (typeof el.className === 'string' ? el.className : 'svg')) : 'null') + '@' + Math.round(b.left) + ',' + Math.round(b.top) + ',' + Math.round(b.width));
+            }
+            cs = window.getComputedStyle(ov);
+            report({ t: 'ov', ov: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], tr: ov.style.webkitTransform,
+              vis: cs.visibility, disp: cs.display, op: cs.opacity, hits: hits, imgA: a_.style.visibility, imgB: b_.style.visibility });
+          } catch (e) { report({ t: 'ovErr', m: String(e) }); }
+        }, 2000);
+      }
+      placeOverlay(img);
+    };
+    x.send(null);
+  }
+
+  // If the window is larger than the image (desktop, retina) ask for the sharp 2x version; old iPads get 1x
+  function suffix(l) {
+    var d = dims(l), dpr = window.devicePixelRatio || 1;
+    var s = Math.min(window.innerWidth / d[0], window.innerHeight / d[1]) * dpr;
+    return s > 1.05 ? '@2x' : '';
+  }
+
+  function schedule(ms) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(load, ms);
+  }
+
+  // The server renders at the start of every minute; we fetch at second 4
+  function nextMinute() {
+    var d = new Date();
+    return (60 - d.getSeconds()) * 1000 - d.getMilliseconds() + 4000;
+  }
+
+  // If the server restarted (new version), reload the page so nobody has to touch the iPad
+  var ver = null;
+  function checkVersion() {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/version?t=' + new Date().getTime(), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || x.status !== 200) return;
+      var v = x.responseText;
+      if (ver === null) ver = v;
+      else if (v && v !== ver) location.reload(true);
+    };
+    x.send(null);
+  }
+
+  function load() {
+    checkVersion();
+    // Reload completely every 6 hours so old Safari doesn't run out of memory
+    if (new Date().getTime() - started > 6 * 3600 * 1000) { location.reload(true); return; }
+    var next = imgs[1 - cur], old = imgs[cur];
+    var l = layout();
+    next.setAttribute('data-l', l);
+    next.onload = function () {
+      fit(next);
+      next.style.visibility = 'visible';
+      old.style.visibility = 'hidden';
+      old.onload = old.onerror = null;
+      old.src = BLANK;
+      cur = 1 - cur;
+      msg.style.display = 'none';
+      loadAnim(l, next);
+      schedule(nextMinute());
+    };
+    next.onerror = function () {
+      msg.innerHTML = '{{UNREACHABLE}}';
+      schedule(15000);
+    };
+    next.src = '/screen/' + profile + l + suffix(l) + '.jpg?t=' + new Date().getTime();
+  }
+
+  window.onorientationchange = function () { schedule(300); };
+  window.onresize = function () {
+    fit(imgs[cur]);
+    placeOverlay(imgs[cur]);
+    if (imgs[cur].getAttribute('data-l') !== layout()) schedule(300);
+  };
+  document.ontouchmove = function (e) { e.preventDefault(); };   // no page scrolling
+  document.body.onclick = function () { schedule(0); };          // tap to refresh now
+  load();
+})();
+</script>
+</body>
+</html>

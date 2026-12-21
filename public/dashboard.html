@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PadWeather</title>
+<link rel="stylesheet" href="/static/fonts.css">
+<link rel="stylesheet" href="/static/dashboard.css">
+</head>
+<body>
+<div id="bg"></div>
+<div id="shade"></div>
+<main class="wrap">
+  <header class="top">
+    <section class="clock">
+      <div id="time" class="time">--:--</div>
+      <div id="date" class="date"></div>
+    </section>
+    <section class="now">
+      <div class="now-row">
+        <div id="nowIcon" class="now-icon"></div>
+        <div id="nowTemp" class="now-temp">--°</div>
+      </div>
+      <div class="now-line"><span id="nowDesc" class="now-desc"></span><span id="nowRange" class="now-range"></span></div>
+      <div id="nowSrc" class="now-src"></div>
+      <div id="nowDetails" class="now-details"></div>
+    </section>
+  </header>
+
+  <section class="panel daily">
+    <div class="panel-head"><span></span><span id="stale" class="stale"></span></div>
+    <div id="alertbar" class="alertbar"></div>
+    <div class="days" id="days"></div>
+  </section>
+
+  <footer class="foot">
+    <span id="loc"></span>
+    <span id="sun"></span>
+    <span id="credit" class="credit"></span>
+  </footer>
+</main>
+<script src="/static/i18n.js"></script>
+<script src="/static/wi-icons.js"></script>
+<script src="/static/meteocons.js"></script>
+<script src="/static/icons.js"></script>
+<script src="/static/dashboard.js"></script>
+</body>
+</html>
