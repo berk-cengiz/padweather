@@ -119,14 +119,15 @@
     const devs = S.devices || [];
     const item = (ic, title, badge, line) => `<div class="si"><div class="ic">${icon(ic)}</div><div class="tx"><b>${title} ${badge}</b><div>${line}</div></div></div>`;
     const dot = k => `<span class="dot ${st[k].err && st[k].errAt > st[k].okAt ? 'bad' : st[k].okAt ? 'ok' : ''}"></span>`;
-    const bgLine = S.bg ? [t('overview.bgSources.' + s.bg.source), S.bg.mood ? t('bg.moods.' + S.bg.mood) : '', S.bg.credit].filter(Boolean).join(' · ') : st.bg.err || '–';
+    const bgErr = st.bg.err && st.bg.errAt > st.bg.okAt ? st.bg.err : '';
+    const bgLine = [t('overview.bgSources.' + s.bg.source), S.bg && S.bg.mood ? t('bg.moods.' + S.bg.mood) : '', S.bg ? S.bg.credit || photoName(S.bg.id) : '', bgErr].filter(Boolean).join(' · ') || '–';
     const status = [
       item('cloud', t('overview.weather'), fb ? '<span class="dot warn"></span>' : dot('weather'), esc(fb ? t('overview.fallback', { name: providerName(fb.wanted) }) + ' · ' + wxLine : wxLine)),
       item('alert', t('overview.alerts'), al.length ? `<span class="badge ${al[0].level === 'red' ? 'bad' : 'warn'}">${t('overview.nActive', { n: al.length })}</span>` : '', esc(al.length ? `${al[0].levelText} · ${al[0].title} · ${al[0].when}` : t('overview.noAlerts'))),
       item('image', t('overview.bg'), dot('bg'), esc(bgLine)),
       item('cpu', t('overview.render'), dot('render'), esc(st.render.okAt ? t('overview.screensEvery', { n: (st.render.screens || []).length, s: (st.render.ms / 1000).toFixed(1) }) : st.render.err || '…')),
       item('tablet', t('overview.devices'), devs.length ? `<span class="badge">${t('overview.online', { n: devs.filter(d => Date.now() - d.at < 5 * 60e3).length })}</span>` : '',
-        devs.length ? devs.slice(0, 4).map(d => esc(`${/iPad/.test(d.ua) ? 'iPad' : /iPhone/.test(d.ua) ? 'iPhone' : 'Browser'} · ${d.ip} · ${t('common.' + d.layout)} · ${t('overview.seen', { ago: ago(d.at) })}`)).join('<br>') : esc(t('overview.noDevices'))),
+        devs.length ? devs.slice(0, 4).map(d => esc(`${/iPad/.test(d.ua) ? 'iPad' : /iPhone/.test(d.ua) ? 'iPhone' : t('overview.browser')} · ${d.ip} · ${t('common.' + d.layout)} · ${t('overview.seen', { ago: ago(d.at) })}`)).join('<br>') : esc(t('overview.noDevices'))),
     ].join('');
     const today = w ? `<div class="row" style="gap:14px;flex-wrap:nowrap">
         <div><div style="font-size:34px;font-weight:650;line-height:1">${deg(w.temp)}</div><div class="muted small">${esc(w.label)}${w.feels != null ? ' · ' + t('overview.feels', { t: deg(w.feels) }) : ''}${w.humidity != null ? ' · ' + Math.round(w.humidity) + '%' : ''}</div></div>
@@ -147,6 +148,7 @@
         ${card(t('overview.today'), today)}
       </div></div>`;
   }
+  const photoName = id => (String(id || '').startsWith('local:') ? t('bg.src.local') + ': ' + id.slice(6) : '');
   const providerName = id => ((S.providers.find(p => p.id === id) || {}).name) || id;
 
   // ---------------------------------------------------------------- screens
@@ -238,7 +240,7 @@
         ${fb && same(loc, S.settings.location) ? `<div class="note warn">${icon('alert')}<div>${esc(t('weather.failing', { name: providerName(fb.wanted), error: fb.error }))}</div></div>` : ''}
         <div class="note">${icon('info')}<div>${note}</div></div></div>`, t('weather.sourceHint'));
     const unitsCard = card(t('weather.units'), `<div class="kv"><span>${t('weather.temp')}</span>${seg('uTemp', [['c', '°C'], ['f', '°F']], W.units.temp)}<span></span></div>
-        <div class="kv"><span>${t('weather.wind')}</span>${seg('uWind', [['kmh', 'km/h'], ['mph', 'mph'], ['ms', 'm/s'], ['kn', 'kn']], W.units.wind)}<span></span></div>
+        <div class="kv"><span>${t('weather.wind')}</span>${seg('uWind', ['kmh', 'mph', 'ms', 'kn'].map(u => [u, I18N.t(lang, 'units.' + u)]), W.units.wind)}<span></span></div>
         <div class="kv"><span>${t('weather.clock')}</span>${seg('uClock', [['24h', t('weather.h24')], ['12h', t('weather.h12')]], W.units.clock)}<span></span></div>
         <div class="kv"><span>${t('weather.refresh')}</span><select data-w="refresh">${[5, 10, 15, 30, 60].map(n => `<option value="${n}"${+W.weatherRefreshMin === n ? ' selected' : ''}>${t('weather.minutes', { n })}</option>`).join('')}</select><span></span></div>`);
     const mgmCard = effective === 'mgm' ? card(t('weather.mgm'), `${opt(t('weather.blend'), `<span id="blendDesc">${t('common.loading')}</span>`, toggle('w.blend', W.weather.blend && !W.weather.stationNo))}
@@ -284,7 +286,7 @@
   function vBg() {
     const B = D.bg, s = S.settings.bg, bg = S.bg;
     const cur = card(t('bg.current'), `<div class="curbg">${bg ? `<img src="/bg/current?v=${encodeURIComponent(bg.id)}" alt="">` : '<div class="pvbox" style="aspect-ratio:16/10"></div>'}
-        <div class="grid" style="gap:10px;align-content:start"><div class="muted small">${esc(bg ? bg.credit || bg.id : S.status.bg.err || '–')}</div>
+        <div class="grid" style="gap:10px;align-content:start"><div class="muted small">${esc(bg ? bg.credit || photoName(bg.id) || bg.id : S.status.bg.err || '–')}</div>
         ${bg && bg.mood ? `<div class="small">${t('bg.mood', { mood: esc(t('bg.moods.' + bg.mood)) })}</div>` : ''}
         <div class="row"><button class="btn" data-act="bgNext">${icon('next')}${t('bg.next')}</button><button class="btn ghost" data-act="bgBlock">${icon('eye-off')}${t('bg.hide')}</button></div>
         ${S.status.bg.err && S.status.bg.errAt > S.status.bg.okAt ? `<div class="note warn">${icon('alert')}<div>${esc(S.status.bg.err)}</div></div>` : ''}</div></div>`);
@@ -296,7 +298,7 @@
         <input type="password" id="bgKey" autocomplete="off" value="${esc(B.keys[B.provider] || '')}" placeholder="${esc(s.keys[B.provider] ? t('common.keySet', { last: s.keys[B.provider].slice(-4) }) : t('common.keyPlaceholder'))}"></div></div>` : '';
     const every = [15, 30, 60, 180, 360, 720, 1440];
     const src = card(t('bg.source'), `<div class="cards">${srcs}</div>${wx}
-        <div class="kv" style="margin-top:14px"><span>${t('bg.every')}</span><select data-bg="every">${every.map(n => `<option value="${n}"${+B.changeMin === n ? ' selected' : ''}>${n < 60 ? t('weather.minutes', { n }) : n / 60 + (lang === 'tr' ? ' sa' : ' h')}</option>`).join('')}</select><span></span></div>`);
+        <div class="kv" style="margin-top:14px"><span>${t('bg.every')}</span><select data-bg="every">${every.map(n => `<option value="${n}"${+B.changeMin === n ? ' selected' : ''}>${n < 60 ? t('weather.minutes', { n }) : t('bg.hours', { n: n / 60 })}</option>`).join('')}</select><span></span></div>`);
     const photos = S.photos.length ? `<div class="photos">${S.photos.map(p => `<div class="ph${p.blocked ? ' off' : ''}"><img loading="lazy" src="/admin/photo/${encodeURIComponent(p.name)}" alt="">${p.blocked ? `<span class="badge">${t('bg.hiddenTag')}</span>` : ''}
         <div class="tools">${p.blocked ? `<button class="btn" data-unblock="local:${esc(p.name)}">${t('bg.unhide')}</button>` : ''}<button class="btn danger" data-delphoto="${esc(p.name)}">${icon('trash')}</button></div></div>`).join('')}</div>` : `<p class="muted">${t('bg.noPhotos')}</p>`;
     const mine = card(t('bg.mine'), `<label class="drop" id="drop">${icon('upload')} ${t('bg.drop')}<input type="file" id="upl" accept="image/jpeg,image/png,image/webp" multiple hidden></label><div style="margin-top:14px">${photos}</div>`);
@@ -520,6 +522,8 @@
     if (b.dataset.wiz === 'finish') {
       b.disabled = true;
       const body = { language: wiz.language, location: wiz.location, units: wiz.units, weather: { source: 'auto' }, setupDone: true };
+      const dp = S.settings.profiles.default;
+      if (dp && ['Default', 'Varsayılan'].includes(dp.label)) body.profiles = { ...S.settings.profiles, default: { ...dp, label: wiz.language === 'tr' ? 'Varsayılan' : 'Default' } };
       wiz = null;
       await save(body);
     }
@@ -529,9 +533,14 @@
   addEventListener('hashchange', () => { view = location.hash.slice(1) || 'overview'; render(); scrollTo(0, 0); });
   addEventListener('resize', () => { if (view === 'screens') sizePreview(); });
   async function load() {
+    lang = localStorage.getItem('pw-admin-lang');
     S = await api('/admin/api/state');
-    if (!lang) lang = localStorage.getItem('pw-admin-lang') || S.settings.language || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en');
-    if (!lang || !window.ADMIN_I18N[lang]) lang = 'en';
+    if (!lang) {
+      lang = S.settings.setupDone ? S.settings.language : ((navigator.language || '').startsWith('tr') ? 'tr' : 'en');
+      if (!window.ADMIN_I18N[lang]) lang = 'en';
+      S = await api('/admin/api/state');   // again, now with texts in the admin page's language
+    }
+    if (!window.ADMIN_I18N[lang]) lang = 'en';
     resetDrafts();
     render();
   }
