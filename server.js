@@ -14,6 +14,7 @@ const WX = require('./lib/weather');
 const ALERTS = require('./lib/alerts');
 const I18N = require('./public/i18n');
 const PKG = require('./package.json');
+const { UserError } = require('./lib/providers/util');
 
 const env = process.env;
 const APP = 'PadWeather';
@@ -175,7 +176,9 @@ const status = {
   render: { okAt: 0, errAt: 0, err: '', ms: 0, screens: [] },
 };
 const ok = (k, extra = {}) => Object.assign(status[k], { okAt: Date.now(), err: '' }, extra);
-const fail = (k, e) => { Object.assign(status[k], { errAt: Date.now(), err: String((e && e.message) || e) }); log(k, 'error:', status[k].err); };
+const fail = (k, e) => { Object.assign(status[k], { errAt: Date.now(), err: String((e && e.message) || e), errKey: (e && e.key) || null, errVars: (e && e.vars) || null }); log(k, 'error:', status[k].err); };
+// a translated error text for the admin page
+const msgOf = (lang, e) => (e && e.key ? I18N.t(lang, 'msg.' + e.key, e.vars) : String((e && e.message) || e || ''));
 
 // iPads and other screens that fetched an image recently: ip → { at, ua, layout, profile }
 const devices = {};
@@ -195,10 +198,11 @@ async function fetchT(url, ms = 15000, opts = {}) {
   try {
     const ua = `${APP}/${PKG.version} (+${PKG.homepage || 'https://github.com'})`;
     const r = await fetch(url, { ...opts, signal: ctl.signal, headers: { 'User-Agent': ua, ...(opts.headers || {}) } });
-    if (!r.ok) throw new Error(`HTTP ${r.status} ${new URL(url).host}`);
+    if (!r.ok) { const er = new UserError('http', { status: r.status, host: new URL(url).host }); er.message = `HTTP ${r.status} ${new URL(url).host}`; throw er; }
     return r;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('timeout: ' + new URL(url).host);
+    if (e.name === 'AbortError') throw new UserError('timeout', { host: new URL(url).host });
+    if (e instanceof TypeError) throw new UserError('network', { host: new URL(url).host });
     throw e;
   } finally { clearTimeout(t); }
 }
@@ -231,7 +235,7 @@ async function refreshWeather() {
     if (MOCK) { const used = WX.resolveSource(W.source, loc); r = { model: require('./mock').model(used, tz()), used, fallback: false }; }
     else r = await WX.fetchWeather(fetchT, { source: W.source, loc, tz: tz(), keys: W.keys, mgm: { stationNo: W.stationNo, blend: W.blend } });
   } catch (e) { fail('weather', e); return; }
-  Object.assign(state, { model: r.model, used: r.used, fallback: r.fallback ? { wanted: r.wanted, error: r.error, keyError: !!r.keyError } : null, weatherFetchedAt: Date.now() });
+  Object.assign(state, { model: r.model, used: r.used, fallback: r.fallback ? { wanted: r.wanted, error: r.error, errKey: r.errKey, errVars: r.errVars, keyError: !!r.keyError } : null, weatherFetchedAt: Date.now() });
   fs.writeFileSync(WEATHER_FILE, JSON.stringify({ model: r.model, used: r.used, fallback: state.fallback, fetchedAt: state.weatherFetchedAt, key: weatherKey() }));
   const blend = r.model.extra && r.model.extra.blend;
   ok('weather', { warn: r.fallback ? `${r.error} → Open-Meteo` : blend && blend.failed ? 'blend:' + blend.failed : '' });
@@ -295,7 +299,7 @@ async function pickBing(slot) {
     bingList = { fetchedAt: Date.now(), images: j.images || [] };
   }
   const list = bingList.images.map(img => ({ img, id: 'bing-' + hash(img.url) + '.jpg' })).filter(x => !isBlocked(x.id));
-  if (!list.length) throw new Error('All Bing photos are hidden');
+  if (!list.length) throw new UserError('bingHidden');
   const { img, id } = list[((slot % list.length) + list.length) % list.length];
   const file = await download('https://www.bing.com' + img.url, path.join(BG_DIR, id));
   return { id, file, credit: (img.copyright || '').trim(), source: 'bing' };
@@ -314,7 +318,7 @@ async function pickPicsum() {
     try { author = (await (await fetchT(`https://picsum.photos/id/${pid}/info`)).json()).author; } catch (_) {}
     return { id, file, author, credit: author ? T('photo', { name: author }) : '', source: 'picsum' };
   }
-  throw new Error('Picsum: no suitable photo found');
+  throw new UserError('picsumNone');
 }
 
 // ---- photos that match the weather (Unsplash / Pexels)
@@ -359,7 +363,7 @@ async function searchPhotos(provider, key, query) {
 
 async function pickWeather(slot) {
   const provider = settings.bg.provider, key = settings.bg.keys[provider];
-  if (!key) throw new Error(`${PHOTO_NAME[provider]} API key is missing (Admin → Backgrounds)`);
+  if (!key) throw new UserError('photoKeyMissing', { service: PHOTO_NAME[provider] });
   const mood = currentMood();
   const lk = provider + ':' + mood;
   let L = moodLists[lk];
@@ -367,14 +371,14 @@ async function pickWeather(slot) {
     let items;
     try { items = await searchPhotos(provider, key, MOODS[mood]); }
     catch (e) {
-      if (/HTTP 40[13]/.test(e.message)) throw new Error(`${PHOTO_NAME[provider]} rejected the key (wrong key or hourly limit reached)`);
+      if (/HTTP 40[13]/.test(e.message)) throw new UserError('photoKeyRejected', { service: PHOTO_NAME[provider] });
       throw e;
     }
-    if (!items.length) throw new Error(`${PHOTO_NAME[provider]}: no photos for "${MOODS[mood]}"`);
+    if (!items.length) throw new UserError('photoNone', { service: PHOTO_NAME[provider] });
     L = moodLists[lk] = { at: Date.now(), items };
   }
   const list = L.items.filter(x => !isBlocked(x.pid + '.jpg'));
-  if (!list.length) throw new Error('All photos found for this weather are hidden');
+  if (!list.length) throw new UserError('weatherPhotosHidden');
   const it = list[((slot % list.length) + list.length) % list.length];
   const id = it.pid + '.jpg';
   const file = await download(it.url, path.join(BG_DIR, id));
@@ -389,7 +393,7 @@ function localPhotos() {
 
 function pickLocal(slot) {
   const files = localPhotos().filter(f => !isBlocked('local:' + f));
-  if (!files.length) throw new Error('No photos to show (none uploaded, or all hidden)');
+  if (!files.length) throw new UserError('noLocalPhotos');
   const f = files[((slot % files.length) + files.length) % files.length];
   return { id: 'local:' + f, file: path.join(LOCAL_BG_DIR, f), credit: '', source: 'local' };
 }
@@ -571,9 +575,11 @@ function adminState(lang = settings.language) {
   const now = Date.now();
   return {
     app: APP, version: PKG.version, homepage: PKG.homepage || null,
-    settings: publicSettings(), status, tz: tz(), now, mock: MOCK,
+    settings: publicSettings(), tz: tz(), now, mock: MOCK,
+    status: Object.fromEntries(Object.entries(status).map(([k, v]) => [k, v && v.errKey ? { ...v, err: I18N.t(lang, 'msg.' + v.errKey, v.errVars) } : v])),
     providers: WX.catalog(),
-    weatherSource: { selected: settings.weather.source, resolved: WX.resolveSource(settings.weather.source, settings.location), used: state.used, fallback: state.fallback },
+    weatherSource: { selected: settings.weather.source, resolved: WX.resolveSource(settings.weather.source, settings.location), used: state.used,
+      fallback: state.fallback ? { ...state.fallback, error: state.fallback.errKey ? I18N.t(lang, 'msg.' + state.fallback.errKey, state.fallback.errVars) : state.fallback.error } : null },
     alertSource: { selected: settings.alerts.source, resolved: ALERTS.resolveSource(settings.alerts.source, settings.location), meteoalarm: !!ALERTS.METEOALARM[settings.location.country] },
     alerts: alertsView(lang),
     bg: state.bg ? { id: state.bg.id, credit: creditOf(state.bg), source: state.bg.source, mood: state.bg.moodKey || null } : null,
@@ -605,7 +611,7 @@ async function handleAdminApi(req, res, p) {
     const next = { ...settings };
     if (body.location) {
       const L = body.location, lat = parseFloat(L.lat), lon = parseFloat(L.lon);
-      if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json(res, { error: 'Invalid coordinates' }, 400);
+      if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json(res, { error: I18N.t(lang, 'msg.badCoords') }, 400);
       const moved = lat !== settings.location.lat || lon !== settings.location.lon;
       next.location = {
         name: String(L.name || '').slice(0, 80) || `${lat}, ${lon}`, lat, lon,
@@ -645,13 +651,13 @@ async function handleAdminApi(req, res, p) {
   // Try a provider (and an API key that is not saved yet) without changing anything
   if (p === '/admin/api/weather/test' && m === 'POST') {
     const { source, key } = await readJson(req);
-    if (!WX.PROVIDERS[source]) return json(res, { error: 'Unknown source' }, 400);
+    if (!WX.PROVIDERS[source]) return json(res, { error: I18N.t(lang, 'msg.unknownSource') }, 400);
     const keys = { ...settings.weather.keys, ...(key ? { [source]: String(key).trim() } : {}) };
     try {
       const model = MOCK ? require('./mock').model(source, tz()) : await WX.PROVIDERS[source].fetch(fetchT, { lat: settings.location.lat, lon: settings.location.lon, elev: settings.location.elev, tz: tz(), key: keys[source], mgm: { stationNo: settings.weather.stationNo, blend: settings.weather.blend } });
       const v = WX.view(model, { lat: settings.location.lat, lon: settings.location.lon, tz: tz(), lang: settings.language, clock: settings.units.clock });
       return json(res, { ok: true, temp: v.current.temp, label: v.current.label, days: v.daily.length, today: v.today });
-    } catch (e) { return json(res, { ok: false, error: e.message, keyError: e.code === 'KEY' }); }
+    } catch (e) { return json(res, { ok: false, error: msgOf(lang, e), keyError: e.code === 'KEY' }); }
   }
   if (p === '/admin/api/bg/next' && m === 'POST') {
     bgOffset++; await refreshBackground(true); rerenderSoon();
@@ -681,11 +687,11 @@ async function handleAdminApi(req, res, p) {
       r.blend = await mgm.blendPreview(fetchT, settings.location).catch(() => null);
       r.elev = settings.location.elev;
       return json(res, r);
-    } catch (e) { return json(res, { error: 'MGM station list unavailable: ' + e.message }, 502); }
+    } catch (e) { return json(res, { error: I18N.t(lang, 'msg.mgmListFailed', { e: msgOf(lang, e) }) }, 502); }
   }
   if (p === '/admin/api/alerts/regions' && m === 'GET') {
     try { return json(res, { regions: await ALERTS.meteoAlarmRegions(fetchT, settings.location.country) }); }
-    catch (e) { return json(res, { error: e.message }, 502); }
+    catch (e) { return json(res, { error: msgOf(lang, e) }, 502); }
   }
   if (p === '/admin/api/geocode' && m === 'GET') {
     const q = url.searchParams.get('q') || '';
@@ -695,13 +701,13 @@ async function handleAdminApi(req, res, p) {
       const lang = I18N.pick(url.searchParams.get('lang') || settings.language);
       const j = await (await fetchT('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: '8', language: lang, format: 'json' }))).json();
       return json(res, { results: (j.results || []).map(x => ({ name: x.name, admin1: x.admin1 || '', admin2: x.admin2 || '', country: x.country || '', country_code: x.country_code || '', lat: x.latitude, lon: x.longitude, elev: x.elevation, tz: x.timezone })) });
-    } catch (e) { return json(res, { error: 'Location search failed: ' + e.message }, 502); }
+    } catch (e) { return json(res, { error: I18N.t(lang, 'msg.searchFailed', { e: msgOf(lang, e) }) }, 502); }
   }
 
   if (p === '/admin/api/photos' && m === 'POST') {
     const name = (url.searchParams.get('name') || 'photo.jpg')
       .normalize('NFKD').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'photo.jpg';
-    if (!IMG_RE.test(name)) return json(res, { error: 'Only JPG, PNG or WEBP' }, 400);
+    if (!IMG_RE.test(name)) return json(res, { error: I18N.t(lang, 'msg.imageType') }, 400);
     const buf = await readBody(req, 30e6);
     let target = path.join(LOCAL_BG_DIR, name);
     if (fs.existsSync(target)) target = path.join(LOCAL_BG_DIR, Date.now() + '-' + name);
@@ -720,7 +726,7 @@ async function handleAdminApi(req, res, p) {
   if (p === '/admin/api/password' && m === 'POST') {
     const { password } = await readJson(req);
     if (password) {
-      if (String(password).length < 4) return json(res, { error: 'The password must be at least 4 characters' }, 400);
+      if (String(password).length < 4) return json(res, { error: I18N.t(lang, 'msg.passwordShort') }, 400);
       const salt = crypto.randomBytes(16).toString('hex');
       settings.admin = { salt, hash: pwHash(salt, String(password)) };
     } else settings.admin = { salt: null, hash: null };
